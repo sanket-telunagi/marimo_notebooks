@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --aw-background: 0 0% 100%;
+    --aw-foreground: 222.2 84% 4.9%;
+    --aw-card: 0 0% 100%;
+    --aw-card-foreground: 222.2 84% 4.9%;
+    --aw-popover: 0 0% 100%;
+    --aw-popover-foreground: 222.2 84% 4.9%;
+    --aw-primary: 222.2 47.4% 11.2%;
+    --aw-primary-foreground: 210 40% 98%;
+    --aw-secondary: 210 40% 96.1%;
+    --aw-secondary-foreground: 222.2 47.4% 11.2%;
+    --aw-muted: 210 40% 96.1%;
+    --aw-muted-foreground: 215.4 16.3% 46.9%;
+    --aw-accent: 210 40% 96.1%;
+    --aw-accent-foreground: 222.2 47.4% 11.2%;
+    --aw-destructive: 0 84.2% 60.2%;
+    --aw-destructive-foreground: 210 40% 98%;
+    --aw-border: 214.3 31.8% 91.4%;
+    --aw-input: 214.3 31.8% 91.4%;
+    --aw-ring: 222.2 84% 4.9%;
+    --aw-radius: 0.5rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --aw-background: 222.2 84% 4.9%;
+      --aw-foreground: 210 40% 98%;
+      --aw-card: 222.2 84% 4.9%;
+      --aw-card-foreground: 210 40% 98%;
+      --aw-popover: 222.2 84% 4.9%;
+      --aw-popover-foreground: 210 40% 98%;
+      --aw-primary: 210 40% 98%;
+      --aw-primary-foreground: 222.2 47.4% 11.2%;
+      --aw-secondary: 217.2 32.6% 17.5%;
+      --aw-secondary-foreground: 210 40% 98%;
+      --aw-muted: 217.2 32.6% 17.5%;
+      --aw-muted-foreground: 215 20.2% 65.1%;
+      --aw-accent: 217.2 32.6% 17.5%;
+      --aw-accent-foreground: 210 40% 98%;
+      --aw-destructive: 0 62.8% 30.6%;
+      --aw-destructive-foreground: 210 40% 98%;
+      --aw-border: 217.2 32.6% 17.5%;
+      --aw-input: 217.2 32.6% 17.5%;
+      --aw-ring: 212.7 26.8% 83.9%;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

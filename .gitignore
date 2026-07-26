@@ -1,0 +1,10 @@
+.agents
+__marimo__/*
+__pycache__/*
+skills-lock.json
+*/node_modules/*
+*/node_modules
+bun.lock
+*/bun.lock
+dist/*
+*/dist/*

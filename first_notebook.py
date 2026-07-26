@@ -12,7 +12,7 @@ def _():
     return APIClientWidget, mo
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(APIClientWidget, mo):
     api_client = APIClientWidget()
 
@@ -23,7 +23,8 @@ def _(APIClientWidget, mo):
 
 @app.cell
 def _(ui):
-    ui.value
+    ui.value["response"]["json"][106]["title"]
+
     return
 
 

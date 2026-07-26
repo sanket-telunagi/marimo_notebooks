@@ -2,12 +2,12 @@ import * as React from "react";
 import { createRender, useModelState } from "@anywidget/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { parseCollection } from "@/lib/collectionParser";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Trash2, Plus, Folder, Clock, Search, User, Settings, ChevronRight, LayoutPanelLeft } from "lucide-react";
+import { Trash2, Plus, ChevronDown, Upload, Copy, Check, Terminal } from "lucide-react";
 import ReactJson from 'react-json-view';
 import { Light as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { docco } from 'react-syntax-highlighter/dist/esm/styles/hljs';
@@ -23,15 +23,98 @@ const methodColors = {
 };
 const methods = Object.keys(methodColors);
 
+function JsonResponseRenderer({ responseData }) {
+  const [selectedPath, setSelectedPath] = React.useState(null);
+  const [isCopied, setIsCopied] = React.useState(false);
+
+  const handleJsonSelect = (selectEvent) => {
+    const fullPathArray = [...selectEvent.namespace];
+    if (selectEvent.name !== null && selectEvent.name !== undefined) {
+      fullPathArray.push(selectEvent.name);
+    }
+    const pythonFormattedPath = 'ui.value["response"]["json"]' + fullPathArray.map((key) => {
+      const isNumeric = /^\d+$/.test(String(key));
+      return isNumeric ? `[${key}]` : `["${key}"]`;
+    }).join('');
+
+    setSelectedPath(pythonFormattedPath);
+    setIsCopied(false);
+  };
+
+  const handleCopyPython = () => {
+    if (!selectedPath) return;
+    navigator.clipboard.writeText(selectedPath);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  return (
+    <div className="flex flex-col h-full w-full font-sans overflow-hidden border border-border rounded-md mt-2">
+      {/* JSON Path Selector Bar */}
+      <div className="flex h-10 items-center justify-between border-b border-border bg-muted/30 px-3">
+        <div className="flex items-center gap-2 overflow-hidden text-sm flex-1">
+          <Terminal className="h-4 w-4 text-muted-foreground shrink-0" />
+          {selectedPath ? (
+            <code className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 truncate">
+              {selectedPath}
+            </code>
+          ) : (
+            <span className="text-xs text-muted-foreground italic">
+              Click any key or value in the JSON to generate its Python path...
+            </span>
+          )}
+        </div>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          className="h-6 text-[11px] ml-4 shrink-0 transition-all shadow-none px-2"
+          disabled={!selectedPath}
+          onClick={handleCopyPython}
+        >
+          {isCopied ? (
+            <Check className="mr-1.5 h-3 w-3 text-green-600" />
+          ) : (
+            <Copy className="mr-1.5 h-3 w-3" />
+          )}
+          {isCopied ? 'Copied!' : 'Copy Python'}
+        </Button>
+      </div>
+
+      {/* JSON Tree Viewer */}
+      <div className="flex-1 p-2 bg-transparent overflow-auto max-h-[400px]">
+        {responseData ? (
+          <ReactJson
+            src={responseData}
+            theme="rjv-default"
+            displayDataTypes={false}
+            displayObjectSize={true}
+            enableClipboard={false}
+            collapsed={2}
+            onSelect={handleJsonSelect}
+            style={{ fontSize: '13px', backgroundColor: 'transparent' }}
+          />
+        ) : (
+          <div className="text-sm text-muted-foreground">No data to display.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ResponseViewer({ response }) {
+  // Tabs: 'body', 'headers'
   const [activeTab, setActiveTab] = React.useState('body');
+  // Body Views: 'pretty', 'raw', 'preview'
   const [bodyView, setBodyView] = React.useState('pretty');
 
   if (!response || response.status_code === null) {
     return (
-      <div className="flex flex-col h-full items-center justify-center bg-muted/5">
+      <div className="mt-6 pt-4 border-t flex flex-col gap-2">
         <div className="text-sm font-semibold text-muted-foreground">Response</div>
-        <div className="text-sm text-muted-foreground mt-2">Hit Send to get a response...</div>
+        <div className="bg-muted p-4 rounded-md text-sm text-muted-foreground text-center">
+          Hit Send to get a response...
+        </div>
       </div>
     );
   }
@@ -50,69 +133,93 @@ function ResponseViewer({ response }) {
   const headerCount = headers ? Object.keys(headers).length : 0;
 
   return (
-    <div className="flex h-full flex-col bg-muted/5">
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-muted/10 px-4 text-sm">
-        <div className="flex h-full gap-4">
+    <div className="mt-6 border rounded-lg overflow-hidden flex flex-col shadow-sm">
+      {/* 1. METADATA HEADER BAR */}
+      <div className="flex items-center justify-between px-4 py-3 bg-muted border-b border-border text-sm">
+        <div className="flex space-x-4">
           <button 
             onClick={() => setActiveTab('body')}
-            className={`font-semibold h-full border-b-2 transition-colors ${activeTab === 'body' ? 'border-orange-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            className={`font-semibold pb-1 border-b-2 transition-colors ${activeTab === 'body' ? 'border-orange-500 text-orange-500' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
           >
             Body
           </button>
           <button 
             onClick={() => setActiveTab('headers')}
-            className={`font-semibold h-full border-b-2 transition-colors ${activeTab === 'headers' ? 'border-orange-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            className={`font-semibold pb-1 border-b-2 transition-colors ${activeTab === 'headers' ? 'border-orange-500 text-orange-500' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
           >
             Headers ({headerCount})
           </button>
         </div>
-        <div className="flex gap-4 text-xs text-muted-foreground">
-          <span>Status: <span className={`font-semibold ${statusColor}`}>{status_code}</span></span>
-          <span>Time: <span className="font-semibold text-yellow-600 dark:text-yellow-400">{time_ms} ms</span></span>
-          <span>Size: <span className="font-semibold text-blue-600 dark:text-blue-400">{formatSize(size_bytes)}</span></span>
+        <div className="flex space-x-6 text-xs bg-background/50 px-3 py-1.5 rounded-full border border-border/50">
+          <div>Status: <span className={`font-bold font-mono ${statusColor}`}>{status_code}</span></div>
+          <div>Time: <span className="text-yellow-600 dark:text-yellow-400 font-mono font-semibold">{time_ms} ms</span></div>
+          <div>Size: <span className="text-blue-600 dark:text-blue-400 font-mono font-semibold">{formatSize(size_bytes)}</span></div>
         </div>
       </div>
 
-      <div className="flex flex-col flex-1 bg-background overflow-hidden">
+      {/* 2. MAIN OUTPUT CONTENT DISPLAY */}
+      <div className="flex flex-col flex-1 bg-background">
+        
+        {/* --- BODY TAB --- */}
         {activeTab === 'body' && (
           <div className="flex flex-col h-full">
-            <div className="flex bg-muted/10 border-b border-border text-xs px-2 pt-2 shrink-0">
-              {['pretty', 'raw', 'preview'].map(view => (
-                <button 
-                  key={view}
-                  onClick={() => setBodyView(view)} 
-                  className={`px-4 py-1.5 font-medium rounded-t-md transition-colors capitalize ${bodyView === view ? 'bg-background border-t border-x border-border text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  {view}
-                </button>
-              ))}
+            {/* Sub-tabs for Body format */}
+            <div className="flex bg-muted/30 border-b border-border text-xs px-2 pt-2">
+              <button 
+                onClick={() => setBodyView('pretty')} 
+                className={`px-4 py-1.5 font-medium rounded-t-md transition-colors ${bodyView === 'pretty' ? 'bg-background border-t border-x border-border text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                Pretty
+              </button>
+              <button 
+                onClick={() => setBodyView('raw')} 
+                className={`px-4 py-1.5 font-medium rounded-t-md transition-colors ${bodyView === 'raw' ? 'bg-background border-t border-x border-border text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                Raw
+              </button>
+              <button 
+                onClick={() => setBodyView('preview')} 
+                className={`px-4 py-1.5 font-medium rounded-t-md transition-colors ${bodyView === 'preview' ? 'bg-background border-t border-x border-border text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                Preview
+              </button>
             </div>
 
-            <ScrollArea className="flex-1">
-              <div className="p-4 h-full">
-                {bodyView === 'pretty' && isJson && (
-                  <div className="text-[13px]">
-                    <ReactJson src={json} theme="rjv-default" displayDataTypes={false} enableClipboard={true} collapsed={2} style={{ backgroundColor: 'transparent' }}/>
-                  </div>
-                )}
-                {bodyView === 'pretty' && !isJson && (
-                  <SyntaxHighlighter language="html" style={docco} customStyle={{ margin: 0, fontSize: '13px', backgroundColor: 'transparent' }}>
-                    {rawDataString}
-                  </SyntaxHighlighter>
-                )}
-                {bodyView === 'raw' && (
-                  <textarea readOnly value={rawDataString} className="w-full min-h-[300px] h-full bg-transparent outline-none resize-none font-mono text-[13px] text-foreground" />
-                )}
-                {bodyView === 'preview' && (
-                  <iframe title="preview" srcDoc={rawDataString} className="w-full min-h-[300px] h-full bg-white rounded border border-border" sandbox="allow-same-origin" />
-                )}
-              </div>
-            </ScrollArea>
+            {/* Body Renderer */}
+            <div className="p-4 min-h-[300px] max-h-[500px] overflow-auto">
+              {bodyView === 'pretty' && isJson && (
+                <JsonResponseRenderer responseData={json} />
+              )}
+              
+              {bodyView === 'pretty' && !isJson && (
+                <SyntaxHighlighter language="html" style={docco} customStyle={{ margin: 0, fontSize: '13px', backgroundColor: 'transparent' }}>
+                  {rawDataString}
+                </SyntaxHighlighter>
+              )}
+
+              {bodyView === 'raw' && (
+                <textarea 
+                  readOnly 
+                  value={rawDataString} 
+                  className="w-full h-80 bg-transparent outline-none resize-none font-mono text-[13px] text-foreground"
+                />
+              )}
+
+              {bodyView === 'preview' && (
+                <iframe 
+                  title="preview"
+                  srcDoc={rawDataString} 
+                  className="w-full h-80 bg-white rounded border border-border"
+                  sandbox="allow-same-origin"
+                />
+              )}
+            </div>
           </div>
         )}
 
+        {/* --- HEADERS TAB --- */}
         {activeTab === 'headers' && (
-          <ScrollArea className="flex-1">
+          <div className="p-0 min-h-[300px] max-h-[500px] overflow-auto">
             <table className="w-full text-left border-collapse text-[13px]">
               <thead className="bg-muted/50 sticky top-0">
                 <tr>
@@ -129,8 +236,9 @@ function ResponseViewer({ response }) {
                 ))}
               </tbody>
             </table>
-          </ScrollArea>
+          </div>
         )}
+
       </div>
     </div>
   );
@@ -140,14 +248,17 @@ function RequestTableEditor({ items, setItems }) {
   const handleParamChange = (index, field, val) => {
     const newParams = [...items];
     newParams[index][field] = val;
+
     if (val !== '') {
       newParams[index].active = true;
     } else if (newParams[index].key === '' && newParams[index].value === '') {
       newParams[index].active = false;
     }
+
     if (index === newParams.length - 1 && val !== '') {
       newParams.push({ key: '', value: '', active: false });
     }
+
     setItems(newParams);
   };
 
@@ -168,16 +279,21 @@ function RequestTableEditor({ items, setItems }) {
 
   return (
     <div className="rounded-md border border-border bg-background">
+      {/* Table Header */}
       <div className="grid grid-cols-[40px_1fr_1fr_40px] border-b border-border bg-muted/30">
         <div className="flex items-center justify-center py-2" />
         <div className="border-l border-border px-3 py-2 text-xs font-medium text-muted-foreground">Key</div>
         <div className="border-l border-border px-3 py-2 text-xs font-medium text-muted-foreground">Value</div>
         <div />
       </div>
+
+      {/* Dynamic Rows */}
       {items.map((param, index) => {
         const isLastRow = index === items.length - 1;
+
         return (
           <div key={index} className="group grid grid-cols-[40px_1fr_1fr_40px] border-b border-border last:border-b-0 hover:bg-muted/10 transition-colors">
+            {/* Checkbox */}
             <div className="flex items-center justify-center">
               {(!isLastRow || param.key || param.value) && (
                 <input
@@ -188,6 +304,8 @@ function RequestTableEditor({ items, setItems }) {
                 />
               )}
             </div>
+
+            {/* Key Input */}
             <div className="border-l border-border">
               <Input
                 placeholder="Key"
@@ -196,6 +314,8 @@ function RequestTableEditor({ items, setItems }) {
                 className="h-9 w-full rounded-none border-0 bg-transparent px-3 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 placeholder:text-muted-foreground/50 font-mono text-[13px]"
               />
             </div>
+
+            {/* Value Input */}
             <div className="border-l border-border">
               <Input
                 placeholder="Value"
@@ -204,13 +324,31 @@ function RequestTableEditor({ items, setItems }) {
                 className="h-9 w-full rounded-none border-0 bg-transparent px-3 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 placeholder:text-muted-foreground/50 font-mono text-[13px]"
               />
             </div>
+
+            {/* Action Column */}
             <div className="flex items-center justify-center gap-1 border-l border-border bg-muted/10 px-1">
               {(!isLastRow || param.key || param.value) && (
                 <>
-                  <Button variant="ghost" size="icon" title="Insert Row Below" onClick={() => { const newParams = [...items]; newParams.splice(index + 1, 0, { key: '', value: '', active: false }); setItems(newParams); }} className="h-6 w-6 opacity-0 transition-opacity hover:bg-blue-100 hover:text-blue-600 group-hover:opacity-100">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    title="Insert Row Below"
+                    onClick={() => {
+                      const newParams = [...items];
+                      newParams.splice(index + 1, 0, { key: '', value: '', active: false });
+                      setItems(newParams);
+                    }}
+                    className="h-6 w-6 opacity-0 transition-opacity hover:bg-blue-100 hover:text-blue-600 group-hover:opacity-100"
+                  >
                     <Plus className="h-3.5 w-3.5" />
                   </Button>
-                  <Button variant="ghost" size="icon" title="Delete Row" onClick={() => handleDeleteRow(index)} className="h-6 w-6 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    title="Delete Row"
+                    onClick={() => handleDeleteRow(index)}
+                    className="h-6 w-6 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                  >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </>
@@ -223,13 +361,143 @@ function RequestTableEditor({ items, setItems }) {
   );
 }
 
-export function APIClientUI({ 
-  url, setUrl, method, setMethod, data, setData, 
-  bodyType, setBodyType, formData, setFormData, trigger, setTrigger, 
-  response, params, setParams, headers, setHeaders 
-}) {
-  const [activeSidebarTab, setActiveSidebarTab] = React.useState("collections");
+function AuthorizationTab({ authType, setAuthType, authDetails, setAuthDetails }) {
+  const handleDetailChange = (field, value) => {
+    setAuthDetails((prev) => ({ ...prev, [field]: value }));
+  };
 
+  return (
+    <div className="flex h-full w-full font-sans text-sm border border-border rounded-md bg-card overflow-hidden min-h-[300px]">
+      {/* LEFT COLUMN: Auth Type Selector */}
+      <div className="w-[250px] border-r border-border p-4 shrink-0 bg-muted/10">
+        <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase">
+          Type
+        </label>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={
+            <Button variant="outline" className="w-full justify-between font-normal bg-background shadow-sm border-input">
+              {authType === 'none' ? 'No Auth' : authType === 'bearer' ? 'Bearer Token' : authType === 'basic' ? 'Basic Auth' : 'API Key'}
+              <ChevronDown className="h-4 w-4 opacity-50" />
+            </Button>
+          } />
+          <DropdownMenuContent align="start" className="w-[216px]">
+            <DropdownMenuItem onClick={() => setAuthType('none')}>No Auth</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setAuthType('bearer')}>Bearer Token</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setAuthType('basic')}>Basic Auth</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setAuthType('apikey')}>API Key</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <p className="mt-4 text-xs text-muted-foreground leading-relaxed">
+          The authorization details will be automatically used when you send the request.
+        </p>
+      </div>
+
+      {/* RIGHT COLUMN: Dynamic Input Fields */}
+      <div className="flex-1 p-6 bg-background">
+        {authType === 'none' && (
+          <div className="flex h-full items-center justify-center text-muted-foreground">
+            This request does not use any authorization.
+          </div>
+        )}
+
+        {authType === 'bearer' && (
+          <div className="max-w-md space-y-4">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1 block">Token</label>
+              <Input
+                type="text"
+                placeholder="Token"
+                value={authDetails?.bearerToken || ''}
+                onChange={(e) => handleDetailChange('bearerToken', e.target.value)}
+                className="shadow-sm focus-visible:ring-1 focus-visible:ring-blue-500 font-mono"
+              />
+            </div>
+          </div>
+        )}
+
+        {authType === 'basic' && (
+          <div className="max-w-md space-y-4">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1 block">Username</label>
+              <Input
+                type="text"
+                placeholder="Username"
+                value={authDetails?.basicUsername || ''}
+                onChange={(e) => handleDetailChange('basicUsername', e.target.value)}
+                className="shadow-sm focus-visible:ring-1 focus-visible:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1 block">Password</label>
+              <Input
+                type="password"
+                placeholder="Password"
+                value={authDetails?.basicPassword || ''}
+                onChange={(e) => handleDetailChange('basicPassword', e.target.value)}
+                className="shadow-sm focus-visible:ring-1 focus-visible:ring-blue-500"
+              />
+            </div>
+          </div>
+        )}
+
+        {authType === 'apikey' && (
+          <div className="max-w-md space-y-4">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1 block">Key</label>
+              <Input
+                type="text"
+                placeholder="Key"
+                value={authDetails?.apiKey || ''}
+                onChange={(e) => handleDetailChange('apiKey', e.target.value)}
+                className="shadow-sm focus-visible:ring-1 focus-visible:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1 block">Value</label>
+              <Input
+                type="text"
+                placeholder="Value"
+                value={authDetails?.apiValue || ''}
+                onChange={(e) => handleDetailChange('apiValue', e.target.value)}
+                className="shadow-sm focus-visible:ring-1 focus-visible:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1 block">Add to</label>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={
+                  <Button variant="outline" className="w-full justify-between font-normal bg-background shadow-sm border-input mt-1">
+                    {authDetails?.apiAddTo === 'query' ? 'Query Params' : 'Header'}
+                    <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+                } />
+                <DropdownMenuContent align="start" className="w-[448px]">
+                  <DropdownMenuItem onClick={() => handleDetailChange('apiAddTo', 'header')}>Header</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleDetailChange('apiAddTo', 'query')}>Query Params</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function APIClientUI({ 
+  url, setUrl, 
+  method, setMethod, 
+  data, setData, 
+  bodyType, setBodyType,
+  formData, setFormData,
+  authType, setAuthType,
+  authDetails, setAuthDetails,
+  trigger, setTrigger, 
+  response, 
+  params, setParams, 
+  headers, setHeaders 
+}) {
   const handleSend = () => {
     setTrigger(trigger + 1);
   };
@@ -238,218 +506,291 @@ export function APIClientUI({
   const activeParamsCount = params.filter(p => p.active && p.key).length;
 
   return (
-    <div className="flex h-screen min-h-[600px] w-full flex-col bg-background text-foreground overflow-hidden font-sans border-t border-border">
+    <div className="api-client-widget flex flex-col p-6 border rounded-xl bg-card text-card-foreground shadow-sm max-w-4xl min-h-[500px] w-full">
       
-      {/* ================= HEADER ================= */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-muted/30 px-4">
-        <div className="flex items-center gap-4">
-          <LayoutPanelLeft className="h-5 w-5 text-orange-500" />
-          <nav className="flex items-center gap-4 text-sm font-medium text-muted-foreground">
-            <span className="cursor-pointer text-foreground font-semibold">Workspaces</span>
-            <span className="cursor-pointer hover:text-foreground transition-colors">API Network</span>
-            <span className="cursor-pointer hover:text-foreground transition-colors">Explore</span>
-          </nav>
-        </div>
-
-        <div className="flex w-1/3 max-w-md items-center rounded-md border border-border bg-muted/50 px-3 py-1">
-          <Search className="mr-2 h-4 w-4 text-muted-foreground" />
-          <Input 
-            className="h-6 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 text-sm" 
-            placeholder="Search API Client" 
-          />
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
-            <Settings className="h-4 w-4" />
-          </Button>
-          <Button variant="secondary" size="icon" className="h-8 w-8 rounded-full">
-            <User className="h-4 w-4" />
-          </Button>
-        </div>
-      </header>
-
-      {/* ================= MAIN WORKSPACE ================= */}
-      <ResizablePanelGroup direction="horizontal" className="flex-1 overflow-hidden">
-        
-        {/* --- SIDEBAR PANEL --- */}
-        <ResizablePanel defaultSize={20} minSize={15} maxSize={30} className="bg-muted/10">
-          <div className="flex h-full flex-col">
-            <div className="flex shrink-0 items-center gap-4 border-b border-border px-4 py-2 text-sm text-muted-foreground">
-              <span 
-                className={`cursor-pointer transition-colors ${activeSidebarTab === 'collections' ? 'font-semibold text-foreground' : 'hover:text-foreground'}`}
-                onClick={() => setActiveSidebarTab('collections')}
-              >
-                <Folder className="mb-1 inline-block h-4 w-4 mr-1" /> Collections
-              </span>
-              <span 
-                className={`cursor-pointer transition-colors ${activeSidebarTab === 'history' ? 'font-semibold text-foreground' : 'hover:text-foreground'}`}
-                onClick={() => setActiveSidebarTab('history')}
-              >
-                <Clock className="mb-1 inline-block h-4 w-4 mr-1" /> History
-              </span>
-            </div>
-
-            <ScrollArea className="flex-1">
-              <div className="space-y-1 p-2">
-                <Button variant="ghost" className="w-full justify-start h-8 px-2 text-sm font-medium text-muted-foreground">
-                  <ChevronRight className="mr-1 h-4 w-4" /> Auth API
-                </Button>
-                <Button variant="ghost" className="w-full justify-start h-8 px-2 text-sm font-medium text-muted-foreground">
-                  <ChevronRight className="mr-1 h-4 w-4" /> Payment Gateway v2
-                </Button>
-                <Button variant="ghost" className="w-full justify-start h-8 px-2 text-sm font-medium bg-muted/50 text-foreground">
-                  <ChevronRight className="mr-1 h-4 w-4 rotate-90" /> Demo Service
-                </Button>
-                <div className="pl-6 pt-1">
-                  <span className="flex cursor-pointer items-center text-[13px] text-foreground bg-muted/30 px-2 py-1 rounded-md">
-                    <span className={`mr-2 font-bold ${methodColors[method] || 'text-foreground'}`}>{method}</span> Active Request
-                  </span>
-                </div>
-              </div>
-            </ScrollArea>
-          </div>
-        </ResizablePanel>
-
-        <ResizableHandle withHandle className="bg-border" />
-
-        {/* --- RIGHT CONTENT AREA --- */}
-        <ResizablePanel defaultSize={80}>
-          
-          {/* Request File Tabs */}
-          <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-muted/10 px-2 overflow-x-auto no-scrollbar">
-            <div className="group flex h-9 min-w-[150px] max-w-[200px] cursor-pointer items-center justify-between border-t-2 border-t-orange-500 bg-background px-3 text-sm shadow-sm">
-              <span className="truncate flex items-center">
-                <span className={`mr-2 font-bold text-[11px] ${methodColors[method] || 'text-foreground'}`}>{method}</span> 
-                Active Request
-              </span>
-              <span className="ml-2 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                &times;
-              </span>
-            </div>
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground">
-              <Plus className="h-4 w-4" />
+      {/* Top Bar (URL & Send) */}
+      <div className="flex w-full items-center gap-2 p-4 bg-muted/20 border-b border-border rounded-t-xl">
+        <DropdownMenu>
+          <DropdownMenuTrigger render={
+            <Button variant="outline" className={`w-[110px] justify-between font-bold shadow-none border-input bg-background focus:ring-0 ${methodColors[method] || 'text-foreground'}`}>
+              {method}
+              <ChevronDown className="h-4 w-4 opacity-50" />
             </Button>
-          </div>
-
-          <ResizablePanelGroup direction="vertical">
+          } />
+          <DropdownMenuContent align="start">
+            {methods.map((m) => (
+              <DropdownMenuItem 
+                key={m} 
+                onClick={() => setMethod(m)}
+                className={`font-semibold ${methodColors[m]}`}
+              >
+                {m}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        
+        <Input 
+          type="text" 
+          placeholder="https://api.example.com/data" 
+          value={url} 
+          onChange={(e) => setUrl(e.target.value)} 
+          className="flex-1 font-mono text-[14px] bg-background border-input placeholder:text-muted-foreground/50 shadow-none focus-visible:ring-1 focus-visible:ring-blue-600"
+        />
+        
+        <Button onClick={handleSend} className="bg-blue-600 hover:bg-blue-700 text-white px-8 font-semibold shadow-none rounded-md">Send</Button>
+      </div>
+      
+      {/* Tabs Area */}
+      {/* Tabs Area */}
+      <Tabs defaultValue="params" className="flex-1 flex flex-col mb-4 overflow-hidden">
+        {/* TAB LIST - Styled to match Postman's under-border tabs */}
+        <TabsList variant="line" className="gap-6 border-b border-border">
+          {[
+            { id: 'params', label: 'Params', count: activeParamsCount },
+            { id: 'body', label: 'Body' },
+            { id: 'headers', label: 'Headers', count: activeHeadersCount },
+            { id: 'auth', label: 'Authorization' },
+            { id: 'pre', label: 'Pre-request Script' },
+            { id: 'post', label: 'Tests' }
+          ].map((tab) => (
+            <TabsTrigger
+              key={tab.id}
+              value={tab.id}
+              className="uppercase tracking-wide text-[13px] data-[state=active]:shadow-[inset_0_-2px_0_0_#f97316] data-[state=active]:text-orange-500"
+            >
+              {tab.label}
+              {tab.count > 0 && (
+                <span className="ml-2 inline-flex items-center justify-center bg-muted/50 text-foreground text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold">
+                  {tab.count}
+                </span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        
+        <div className="mt-4 flex-1">
+          <TabsContent value="params" className="mt-0">
+            <h3 className="mb-4 text-xs font-semibold uppercase text-muted-foreground">Query Parameters</h3>
+            <RequestTableEditor items={params} setItems={setParams} />
+          </TabsContent>
+          
+          <TabsContent value="headers" className="mt-0">
+            <h3 className="mb-4 text-xs font-semibold uppercase text-muted-foreground">Headers</h3>
+            <RequestTableEditor items={headers} setItems={setHeaders} />
+          </TabsContent>
+          
+          <TabsContent value="body" className="mt-0">
+            <div className="flex items-center gap-4 mb-3">
+              <label className="text-sm font-semibold text-muted-foreground flex items-center gap-2 cursor-pointer">
+                <input 
+                  type="radio" 
+                  name="bodyType"
+                  checked={bodyType === "raw"} 
+                  onChange={() => setBodyType("raw")} 
+                  className="accent-blue-600 w-3 h-3 cursor-pointer" 
+                /> raw
+              </label>
+              <label className="text-sm font-semibold text-muted-foreground flex items-center gap-2 cursor-pointer">
+                <input 
+                  type="radio" 
+                  name="bodyType"
+                  checked={bodyType === "form-data"} 
+                  onChange={() => setBodyType("form-data")} 
+                  className="accent-blue-600 w-3 h-3 cursor-pointer" 
+                /> x-www-form-urlencoded
+              </label>
+            </div>
             
-            {/* ====== TOP: REQUEST PANEL ====== */}
-            <ResizablePanel defaultSize={50} minSize={30}>
-              <div className="flex h-full flex-col">
-                
-                {/* URL Bar Area */}
-                <div className="p-4 flex gap-2 border-b border-border shrink-0 bg-background">
-                   <div className="flex h-10 w-full rounded-md border border-input bg-transparent shadow-sm overflow-hidden focus-within:ring-1 focus-within:ring-blue-600">
-                      <Select value={method} onChange={(e) => setMethod(e.target.value)} className={`h-full border-0 focus:ring-0 bg-transparent w-[110px] font-bold ${methodColors[method] || 'text-foreground'}`}>
-                        {methods.map((m) => (
-                          <option key={m} value={m} className={`font-semibold bg-background ${methodColors[m]}`}>{m}</option>
-                        ))}
-                      </Select>
-                      <div className="h-full w-px bg-border shrink-0" />
-                      <input 
-                        type="text" 
-                        value={url}
-                        onChange={(e) => setUrl(e.target.value)}
-                        placeholder="https://api.example.com"
-                        className="flex-1 bg-transparent px-3 py-2 text-[14px] font-mono outline-none"
-                      />
-                   </div>
-                   <Button onClick={handleSend} className="h-10 bg-blue-600 px-8 hover:bg-blue-700 text-white font-semibold">Send</Button>
-                </div>
-
-                {/* Request Configuration Tabs */}
-                <Tabs defaultValue="params" className="flex flex-1 flex-col overflow-hidden">
-                  <TabsList className="h-10 shrink-0 w-full justify-start rounded-none border-b border-border bg-transparent p-0 gap-2 px-4 no-scrollbar">
-                    {[
-                      { id: 'params', label: 'Params', count: activeParamsCount },
-                      { id: 'body', label: 'Body' },
-                      { id: 'headers', label: 'Headers', count: activeHeadersCount },
-                      { id: 'auth', label: 'Authorization' },
-                      { id: 'pre', label: 'Pre-request Script' },
-                      { id: 'post', label: 'Tests' }
-                    ].map((tab) => (
-                      <TabsTrigger
-                        key={tab.id}
-                        value={tab.id}
-                        className="relative h-full rounded-none bg-transparent px-4 pb-2 pt-3 font-medium text-muted-foreground shadow-none transition-none data-[state=active]:shadow-[inset_0_-2px_0_0_#f97316] data-[state=active]:text-foreground hover:text-foreground capitalize tracking-normal text-[13px]"
-                      >
-                        {tab.label}
-                        {tab.count > 0 && (
-                          <span className="ml-2 inline-flex items-center justify-center bg-muted/50 text-foreground text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold">
-                            {tab.count}
-                          </span>
-                        )}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                  
-                  <ScrollArea className="flex-1">
-                    <div className="p-4">
-                      <TabsContent value="params" className="mt-0">
-                        <h3 className="mb-4 text-xs font-semibold uppercase text-muted-foreground">Query Parameters</h3>
-                        <RequestTableEditor items={params} setItems={setParams} />
-                      </TabsContent>
-                      
-                      <TabsContent value="headers" className="mt-0">
-                        <h3 className="mb-4 text-xs font-semibold uppercase text-muted-foreground">Headers</h3>
-                        <RequestTableEditor items={headers} setItems={setHeaders} />
-                      </TabsContent>
-                      
-                      <TabsContent value="body" className="mt-0">
-                        <div className="flex items-center gap-4 mb-3">
-                          <label className="text-sm font-semibold text-muted-foreground flex items-center gap-2 cursor-pointer hover:text-foreground">
-                            <input 
-                              type="radio" 
-                              name="bodyType"
-                              checked={bodyType === "raw"} 
-                              onChange={() => setBodyType("raw")} 
-                              className="accent-orange-500 w-3 h-3 cursor-pointer" 
-                            /> raw
-                          </label>
-                          <label className="text-sm font-semibold text-muted-foreground flex items-center gap-2 cursor-pointer hover:text-foreground">
-                            <input 
-                              type="radio" 
-                              name="bodyType"
-                              checked={bodyType === "form-data"} 
-                              onChange={() => setBodyType("form-data")} 
-                              className="accent-orange-500 w-3 h-3 cursor-pointer" 
-                            /> x-www-form-urlencoded
-                          </label>
-                        </div>
-                        
-                        {bodyType === "raw" && (
-                          <Textarea 
-                            placeholder="{}" 
-                            value={data} 
-                            onChange={(e) => setData(e.target.value)} 
-                            className="min-h-[200px] font-mono text-[13px] border-border shadow-none focus-visible:ring-1 focus-visible:ring-orange-500"
-                          />
-                        )}
-                        {bodyType === "form-data" && (
-                          <RequestTableEditor items={formData} setItems={setFormData} />
-                        )}
-                      </TabsContent>
-                      
-                      <TabsContent value="auth" className="mt-0 text-sm text-muted-foreground p-4 text-center border border-border rounded-md bg-muted/10">Authorization settings coming soon.</TabsContent>
-                      <TabsContent value="pre" className="mt-0 text-sm text-muted-foreground p-4 text-center border border-border rounded-md bg-muted/10">Pre-request scripts coming soon.</TabsContent>
-                      <TabsContent value="post" className="mt-0 text-sm text-muted-foreground p-4 text-center border border-border rounded-md bg-muted/10">Post-request tests coming soon.</TabsContent>
-                    </div>
-                  </ScrollArea>
-                </Tabs>
-              </div>
-            </ResizablePanel>
-
-            <ResizableHandle withHandle className="bg-border" />
-
-            {/* ====== BOTTOM: RESPONSE PANEL ====== */}
-            <ResizablePanel defaultSize={50} minSize={20}>
-               <ResponseViewer response={response} />
-            </ResizablePanel>
+            {bodyType === "raw" && (
+              <Textarea 
+                placeholder="{}" 
+                value={data} 
+                onChange={(e) => setData(e.target.value)} 
+                className="min-h-[200px] font-mono text-[13px] border-border shadow-none focus-visible:ring-1 focus-visible:ring-blue-600"
+              />
+            )}
             
-          </ResizablePanelGroup>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+            {bodyType === "form-data" && (
+              <RequestTableEditor items={formData} setItems={setFormData} />
+            )}
+          </TabsContent>
+          
+          <TabsContent value="auth" className="mt-0">
+            <AuthorizationTab authType={authType} setAuthType={setAuthType} authDetails={authDetails} setAuthDetails={setAuthDetails} />
+          </TabsContent>
+          <TabsContent value="pre" className="mt-0 text-sm text-muted-foreground p-4 text-center border rounded-md bg-muted/10">Pre-request scripts coming soon.</TabsContent>
+          <TabsContent value="post" className="mt-0 text-sm text-muted-foreground p-4 text-center border rounded-md bg-muted/10">Post-request tests coming soon.</TabsContent>
+        </div>
+      </Tabs>
+      
+      {/* Response Area */}
+      <ResponseViewer response={response} />
+      
+    </div>
+  );
+}
+
+export function TabbedAPIClient({ 
+  url, setUrl, method, setMethod, data, setData, 
+  bodyType, setBodyType, formData, setFormData,
+  authType, setAuthType, authDetails, setAuthDetails,
+  trigger, setTrigger, response,
+  params, setParams, headers, setHeaders 
+}) {
+  const [tabs, setTabs] = React.useState([{
+    id: 'default',
+    name: 'Untitled Request',
+    url: url || 'https://jsonplaceholder.typicode.com/todos/1',
+    method: method || 'GET',
+    data: data || '',
+    bodyType: bodyType || 'raw',
+    params: params || [{key: "", value: "", active: true}],
+    headers: headers || [{key: "", value: "", active: true}],
+    formData: formData || [{key: "", value: "", active: true}],
+    authType: authType || 'none',
+    authDetails: authDetails || { bearerToken: '', basicUsername: '', basicPassword: '', apiKey: '', apiValue: '', apiAddTo: 'header' },
+    response: response || null
+  }]);
+  
+  const [activeTabId, setActiveTabId] = React.useState('default');
+  const activeTab = tabs.find(t => t.id === activeTabId) || tabs[0];
+
+  const updateActiveTab = (field, value) => {
+    setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, [field]: value } : t));
+    
+    // Sync to backend immediately
+    if (field === 'url' && setUrl) setUrl(value);
+    if (field === 'method' && setMethod) setMethod(value);
+    if (field === 'data' && setData) setData(value);
+    if (field === 'bodyType' && setBodyType) setBodyType(value);
+    if (field === 'params' && setParams) setParams(value);
+    if (field === 'headers' && setHeaders) setHeaders(value);
+    if (field === 'formData' && setFormData) setFormData(value);
+    if (field === 'authType' && setAuthType) setAuthType(value);
+    if (field === 'authDetails' && setAuthDetails) setAuthDetails(value);
+  };
+
+  React.useEffect(() => {
+    if (response) {
+      setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, response } : t));
+    }
+  }, [response]);
+
+  React.useEffect(() => {
+    if (activeTab) {
+      if (setUrl) setUrl(activeTab.url);
+      if (setMethod) setMethod(activeTab.method);
+      if (setData) setData(activeTab.data);
+      if (setBodyType) setBodyType(activeTab.bodyType);
+      if (setParams) setParams(activeTab.params);
+      if (setHeaders) setHeaders(activeTab.headers);
+      if (setFormData) setFormData(activeTab.formData);
+      if (setAuthType) setAuthType(activeTab.authType);
+      if (setAuthDetails) setAuthDetails(activeTab.authDetails);
+    }
+  }, [activeTabId]);
+
+  const handleImport = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const jsonData = JSON.parse(event.target.result);
+        const parsedRequests = parseCollection(jsonData);
+        if (parsedRequests.length > 0) {
+          setTabs(prev => [...prev, ...parsedRequests]);
+          setActiveTabId(parsedRequests[0].id);
+        }
+      } catch (err) {
+        console.error("Failed to parse collection", err);
+        alert("Invalid collection format");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = ''; // reset input
+  };
+
+  const closeTab = (id, e) => {
+    e.stopPropagation();
+    setTabs(prev => {
+      const newTabs = prev.filter(t => t.id !== id);
+      if (activeTabId === id && newTabs.length > 0) {
+        setActiveTabId(newTabs[newTabs.length - 1].id);
+      }
+      return newTabs;
+    });
+  };
+
+  const addNewTab = () => {
+    const newId = Math.random().toString(36).substring(2, 9);
+    setTabs(prev => [...prev, {
+      id: newId,
+      name: 'New Request',
+      url: '',
+      method: 'GET',
+      data: '',
+      bodyType: 'raw',
+      params: [{key: "", value: "", active: true}],
+      headers: [{key: "", value: "", active: true}],
+      formData: [{key: "", value: "", active: true}],
+      authType: 'none',
+      authDetails: { bearerToken: '', basicUsername: '', basicPassword: '', apiKey: '', apiValue: '', apiAddTo: 'header' },
+      response: null
+    }]);
+    setActiveTabId(newId);
+  };
+
+  return (
+    <div className="flex flex-col w-full h-full max-w-5xl mx-auto font-sans">
+      {/* Top Tab Bar */}
+      {/* Top Tab Bar */}
+      <div className="flex items-center gap-2 mb-6 overflow-x-auto border-b border-border px-1 no-scrollbar">
+         <Tabs value={activeTabId} onValueChange={setActiveTabId} className="flex-1 w-full flex items-center min-w-0">
+           <TabsList variant="line" className="border-0">
+             {tabs.map(tab => (
+               <TabsTrigger 
+                 key={tab.id} 
+                 value={tab.id}
+                 className="group"
+               >
+                 <div className="flex items-center gap-2">
+                   <span className={tab.id === activeTabId ? (methodColors[tab.method] || '') : ''}>{tab.method}</span>
+                   <span className="truncate max-w-[120px] font-medium">{tab.name}</span>
+                   {tabs.length > 1 && (
+                     <Trash2 className="h-3 w-3 ml-1 opacity-50 hover:opacity-100 hover:text-red-500 transition-opacity" onClick={(e) => closeTab(tab.id, e)} />
+                   )}
+                 </div>
+               </TabsTrigger>
+             ))}
+             <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 shadow-none hover:bg-muted ml-2" onClick={addNewTab} title="New Request">
+               <Plus className="h-4 w-4 text-muted-foreground" />
+             </Button>
+           </TabsList>
+         </Tabs>
+
+         <label htmlFor="import-collection" className="cursor-pointer shrink-0 mb-1" title="Import Collection">
+           <div className="flex items-center justify-center bg-background border border-border h-9 w-9 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground shadow-sm">
+             <Upload className="h-4 w-4" />
+           </div>
+           <input id="import-collection" type="file" accept=".json" className="hidden" onChange={handleImport} />
+         </label>
+      </div>
+
+      <APIClientUI 
+        url={activeTab.url} setUrl={(val) => updateActiveTab('url', val)}
+        method={activeTab.method} setMethod={(val) => updateActiveTab('method', val)}
+        data={activeTab.data} setData={(val) => updateActiveTab('data', val)}
+        bodyType={activeTab.bodyType} setBodyType={(val) => updateActiveTab('bodyType', val)}
+        formData={activeTab.formData} setFormData={(val) => updateActiveTab('formData', val)}
+        authType={activeTab.authType} setAuthType={(val) => updateActiveTab('authType', val)}
+        authDetails={activeTab.authDetails} setAuthDetails={(val) => updateActiveTab('authDetails', val)}
+        trigger={trigger} setTrigger={setTrigger}
+        response={activeTab.response}
+        params={activeTab.params} setParams={(val) => updateActiveTab('params', val)}
+        headers={activeTab.headers} setHeaders={(val) => updateActiveTab('headers', val)}
+      />
     </div>
   );
 }
@@ -465,14 +806,18 @@ function App() {
   const [params, setParams] = useModelState("params");
   const [headers, setHeaders] = useModelState("headers");
   const [formData, setFormData] = useModelState("form_data");
+  const [authType, setAuthType] = useModelState("auth_type");
+  const [authDetails, setAuthDetails] = useModelState("auth_details");
 
   return (
-    <APIClientUI 
+    <TabbedAPIClient 
       url={url} setUrl={setUrl}
       method={method} setMethod={setMethod}
       data={data} setData={setData}
       bodyType={bodyType} setBodyType={setBodyType}
       formData={formData} setFormData={setFormData}
+      authType={authType} setAuthType={setAuthType}
+      authDetails={authDetails} setAuthDetails={setAuthDetails}
       trigger={trigger} setTrigger={setTrigger}
       response={response}
       params={params} setParams={setParams}

@@ -29,6 +29,15 @@ class APIClientWidget(anywidget.AnyWidget):
     params = traitlets.List(traitlets.Dict(), default_value=[{"key": "", "value": "", "active": True}]).tag(sync=True)
     headers = traitlets.List(traitlets.Dict(), default_value=[{"key": "", "value": "", "active": True}]).tag(sync=True)
     form_data = traitlets.List(traitlets.Dict(), default_value=[{"key": "", "value": "", "active": True}]).tag(sync=True)
+    auth_type = traitlets.Unicode("none").tag(sync=True)
+    auth_details = traitlets.Dict({
+        "bearerToken": "",
+        "basicUsername": "",
+        "basicPassword": "",
+        "apiKey": "",
+        "apiValue": "",
+        "apiAddTo": "header",
+    }).tag(sync=True)
     
     # Expose a single dictionary object for the response matching standard HTTP response naming
     response = traitlets.Dict({"status_code": None, "text": "", "json": None, "time_ms": 0, "size_bytes": 0, "headers": {}}).tag(sync=True)
@@ -46,6 +55,10 @@ class APIClientWidget(anywidget.AnyWidget):
             start_time = time.perf_counter()
             # Process URL params
             active_params = {p["key"]: p["value"] for p in self.params if p.get("active") and p.get("key")}
+            
+            if self.auth_type == "apikey" and self.auth_details.get("apiAddTo") == "query" and self.auth_details.get("apiKey"):
+                active_params[self.auth_details["apiKey"]] = self.auth_details.get("apiValue", "")
+
             final_url = self.url
             if active_params:
                 url_parts = list(urllib.parse.urlparse(final_url))
@@ -78,6 +91,17 @@ class APIClientWidget(anywidget.AnyWidget):
             for h in self.headers:
                 if h.get("active") and h.get("key"):
                     req.add_header(h["key"], h.get("value", ""))
+                    
+            # Auth headers
+            if self.auth_type == "bearer" and self.auth_details.get("bearerToken"):
+                req.add_header("Authorization", f"Bearer {self.auth_details['bearerToken']}")
+            elif self.auth_type == "basic" and self.auth_details.get("basicUsername"):
+                import base64
+                creds = f"{self.auth_details.get('basicUsername', '')}:{self.auth_details.get('basicPassword', '')}"
+                b64_creds = base64.b64encode(creds.encode('utf-8')).decode('utf-8')
+                req.add_header("Authorization", f"Basic {b64_creds}")
+            elif self.auth_type == "apikey" and self.auth_details.get("apiAddTo") == "header" and self.auth_details.get("apiKey"):
+                req.add_header(self.auth_details["apiKey"], self.auth_details.get("apiValue", ""))
             
             res_headers_dict = {}
             try:
